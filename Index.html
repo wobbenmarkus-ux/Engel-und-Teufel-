@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Engel & Teufel</title>
+<style>
+:root {
+--bg: #f4f6fb;
+--card: #ffffff;
+--text: #1b2230;
+--muted: #5b667a;
+--devil: #d93848;
+--angel: #1f8a5b;
+--border: #dfe5ef;
+}
+* { box-sizing: border-box; }
+body {
+margin: 0;
+font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+background: var(--bg);
+color: var(--text);
+padding: 16px;
+}
+.app { max-width: 760px; margin: 0 auto; display: grid; gap: 14px; }
+.card {
+background: var(--card);
+border: 1px solid var(--border);
+border-radius: 16px;
+padding: 16px;
+box-shadow: 0 4px 16px rgba(27, 34, 48, 0.05);
+}
+header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+h1 { font-size: 1.25rem; margin: 0; }
+.arena {
+display: grid;
+grid-template-columns: 1fr 1fr;
+gap: 12px;
+align-items: center;
+text-align: center;
+padding: 12px 0;
+}
+.fighter {
+border: 2px solid var(--border);
+border-radius: 16px;
+padding: 16px 10px;
+background: #fafbfe;
+cursor: pointer;
+transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.fighter:hover { transform: translateY(-2px); }
+.fighter.devil { border-color: rgba(217, 56, 72, 0.35); }
+.fighter.angel { border-color: rgba(31, 138, 91, 0.35); }
+.avatar { font-size: 56px; line-height: 1; display: inline-block; transition: transform 0.25s ease; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+button, select, input {
+font: inherit;
+border-radius: 10px;
+border: 1px solid var(--border);
+padding: 9px 12px;
+background: #fff;
+color: var(--text);
+}
+button { cursor: pointer; font-weight: 600; }
+button.primary { background: var(--angel); color: #fff; border-color: var(--angel); }
+button.danger { background: var(--devil); color: #fff; border-color: var(--devil); }
+.modal-backdrop {
+position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5);
+display: none; align-items: center; justify-content: center; padding: 16px;
+}
+.modal-backdrop.open { display: flex; }
+.modal { width: 100%; max-width: 480px; background: #fff; border-radius: 16px; padding: 18px; display: grid; gap: 10px; }
+textarea { width: 100%; min-height: 88px; border-radius: 10px; border: 1px solid var(--border); padding: 10px; font: inherit; }
+.entries { display: grid; gap: 8px; margin-top: 10px; }
+.entry { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; }
+.meta { font-size: 0.82rem; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.banner { padding: 10px 12px; border-radius: 12px; background: #eef3fb; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="app">
+<div class="card">
+<header>
+<h1>Engel & Teufel</h1>
+<div class="row">
+<select id="rangeSelect" aria-label="Zeitraum">
+<option value="day">Heute</option>
+<option value="week" selected>Woche</option>
+<option value="month">Monat</option>
+<option value="all">Gesamt</option>
+</select>
+<button id="resetBtn" type="button">Zurücksetzen</button>
+</div>
+</header>
+<div class="arena">
+<div class="fighter devil" id="devilBtn" role="button" tabindex="0">
+<div class="avatar" id="devilAvatar">😈</div>
+<div><strong>Teufel</strong></div>
+<div id="devilCount">0</div>
+</div>
+<div class="fighter angel" id="angelBtn" role="button" tabindex="0">
+<div class="avatar" id="angelAvatar">😇</div>
+<div><strong>Engel</strong></div>
+<div id="angelCount">0</div>
+</div>
+</div>
+<div class="banner" id="trendBanner">Ausgeglichen</div>
+</div>
+
+<div class="card">
+<h2 style="margin:0 0 8px; font-size:1.05rem;">Tagebuch</h2>
+<div class="row">
+<select id="typeFilter" aria-label="Figur filtern">
+<option value="all">Alle</option>
+<option value="devil">Nur Teufel</option>
+<option value="angel">Nur Engel</option>
+</select>
+<input id="searchInput" type="search" placeholder="Notizen durchsuchen..." style="flex:1; min-width:180px;" />
+</div>
+<div class="entries" id="entriesList"></div>
+</div>
+</div>
+
+<div class="modal-backdrop" id="modalBackdrop">
+<div class="modal">
+<h3 id="modalTitle" style="margin:0;">Gedanke festhalten</h3>
+<textarea id="noteInput" placeholder="Kurz notieren oder einsprechen..."></textarea>
+<div class="row" style="justify-content:space-between;">
+<button id="voiceBtn" type="button">🎤 Einsprechen</button>
+<div class="row">
+<button id="cancelBtn" type="button">Schließen</button>
+<button id="saveBtn" class="primary" type="button">Speichern</button>
+</div>
+</div>
+</div>
+</div>
+
+<script>
+const STORAGE_KEY = "engel_teufel_entries_v1";
+let entries = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+let currentType = "devil";
+let pendingCounterTo = null;
+let chainAngelAfterDevil = false;
+
+const $` = (id) => document.getElementById(id);
+
+function saveEntries() {
+localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+}
+
+function inRange(iso, range) {
+if (range === "all") return true;
+const d = new Date(iso);
+const now = new Date();
+const diffDays = (now - d) / (1000 * 60 * 60 * 24);
+if (range === "day") return d.toDateString() === now.toDateString();
+if (range === "week") return diffDays <= 7;
+if (range === "month") return diffDays <= 30;
+return true;
+}
+
+function addEntry(type, note = "", counterToId = null) {
+const item = {
+id: String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6),
+createdAt: new Date().toISOString(),
+type,
+note: note.trim(),
+counterToId
+};
+entries.unshift(item);
+saveEntries();
+render();
+return item;
+}
+
+function openModal(type, counterToId = null, chainAfter = false) {
+currentType = type;
+pendingCounterTo = counterToId;
+chainAngelAfterDevil = chainAfter;
+$("modalTitle").textContent = type === "devil" ? "😈 Was stört gerade? (Teufel +1 gezählt)" : "😇 Positiver Gedanke / Gegenimpuls (Engel +1 gezählt)"; $("noteInput").value = "";
+$("modalBackdrop").classList.add("open"); $("noteInput").focus();
+}
+
+function closeModal() {
+`$("modalBackdrop").classList.remove("open");
+if (chainAngelAfterDevil) {
+chainAngelAfterDevil = false;
+const lastDevil = entries.find((e) => e.type === "devil");
+addEntry("angel", "", lastDevil ? lastDevil.id : null);
+openModal("angel", lastDevil ? lastDevil.id : null, false);
+}
+}
+
+function render() {
+const range = $("range
